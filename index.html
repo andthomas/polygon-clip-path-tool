@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Polygon Clip-Path Tool</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f4f4f4;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+    }
+    .app {
+      display: flex;
+      min-height: 100vh;
+    }
+    .saved-paths-column {
+      width: 220px;
+      min-width: 220px;
+      background: #e8e8e8;
+      border-right: 1px solid #ccc;
+      padding: 1em;
+      display: flex;
+      flex-direction: column;
+    }
+    .saved-paths-column h3 {
+      margin: 0 0 0.75em 0;
+      font-size: 14px;
+      color: #555;
+    }
+    .saved-paths-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .saved-path-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 8px;
+      margin-bottom: 4px;
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+    .saved-path-item:hover {
+      border-color: #0096ff;
+    }
+    .saved-path-name {
+      flex: 1;
+      min-width: 0;
+      cursor: text;
+      border: none;
+      background: transparent;
+      font: inherit;
+      padding: 0;
+      outline: none;
+    }
+    .saved-path-name:focus {
+      cursor: text;
+    }
+    .saved-path-item input.saved-path-name {
+      border: 1px solid #0096ff;
+      border-radius: 2px;
+      padding: 2px 4px;
+    }
+    .saved-path-more-wrap {
+      position: relative;
+    }
+    .saved-path-more-btn {
+      padding: 2px 6px;
+      font-size: 14px;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      color: #666;
+      line-height: 1;
+    }
+    .saved-path-more-btn:hover {
+      color: #0096ff;
+    }
+    .saved-path-more-menu {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      margin-top: 2px;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      padding: 4px 0;
+      min-width: 90px;
+      z-index: 10;
+    }
+    .saved-path-more-menu button {
+      display: block;
+      width: 100%;
+      padding: 6px 12px;
+      border: none;
+      background: none;
+      font: inherit;
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .saved-path-more-menu button:hover {
+      background: #f0f0f0;
+    }
+    .saved-path-more-menu .saved-path-delete-opt {
+      color: #c00;
+    }
+    .main-content {
+      flex: 1;
+      display: flex;
+      flex-direction: row;
+      padding: 2em;
+      gap: 2em;
+      align-items: flex-start;
+    }
+    .main-left {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .main-right {
+      display: flex;
+      flex-direction: column;
+      min-width: 280px;
+    }
+    .main-right label {
+      display: block;
+      margin-bottom: 0.25em;
+      font-size: 13px;
+      color: #555;
+    }
+    #container {
+      position: relative;
+      margin-bottom: 1em;
+    }
+    #grid {
+      background: #fff;
+      border: 1px solid #ccc;
+      display: block;
+      cursor: crosshair;
+    }
+    #clip-path-output {
+      width: 100%;
+      min-width: 260px;
+      min-height: 2.5em;
+      font-family: monospace;
+      font-size: 13px;
+      margin-bottom: 1em;
+      padding: 6px 8px;
+      box-sizing: border-box;
+      resize: none;
+      overflow-y: hidden;
+    }
+    .instructions {
+      margin-bottom: 1em;
+      color: #555;
+    }
+    .controls {
+      margin-bottom: 1em;
+      display: flex;
+      align-items: center;
+      gap: 1em;
+    }
+    .controls label {
+      margin-right: 0.25em;
+    }
+    button {
+      margin-left: 0.5em;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="saved-paths-column">
+      <h3>Saved paths</h3>
+      <ul id="saved-paths-list" class="saved-paths-list"></ul>
+      <div style="margin-top: 0.5em;">
+        <button type="button" onclick="newClipPath()" style="width: 100%;">New</button>
+      </div>
+    </aside>
+    <main class="main-content">
+  <div class="main-left">
+  <div class="instructions">
+    Click to add points. Drag points to move. Select a point and press Delete/Backspace to remove. Polygon and coordinates update live.
+  </div>
+  <div class="controls">
+    <label for="grid-step">Grid increment:</label>
+    <input type="number" id="grid-step" min="0.1" max="50" value="5" step="0.1" style="width: 60px;">
+    <span>%</span>
+    <label for="grid-width">Width:</label>
+    <input type="number" id="grid-width" min="100" max="2000" value="500" step="10" style="width: 70px;">
+    <span>px</span>
+    <label for="grid-height">Height:</label>
+    <input type="number" id="grid-height" min="100" max="2000" value="500" step="10" style="width: 70px;">
+    <span>px</span>
+  </div>
+  <div id="container">
+    <canvas id="grid" width="500" height="500"></canvas>
+  </div>
+  <div style="margin-top: 1em; display: flex; gap: 0.5em; flex-wrap: wrap;">
+    <button type="button" onclick="flipClipPathX()">Flip X</button>
+    <button type="button" onclick="flipClipPathY()">Flip Y</button>
+    <button type="button" id="save-path-btn-main" onclick="saveCurrentPath()" style="display: none;">Save</button>
+    <button type="button" onclick="saveCurrentPathAs()">Save as</button>
+  </div>
+  </div>
+  <div class="main-right">
+    <label for="clip-path-output">clip-path: polygon(</label>
+    <textarea id="clip-path-output" rows="3"></textarea>
+    <span style="font-size: 13px; color: #555;">);</span>
+    <button type="button" onclick="copyClipPath()" style="margin-top: 0.5em;">Copy</button>
+  </div>
+    </main>
+  </div>
+  <script>
+    const canvas = document.getElementById('grid');
+    const ctx = canvas.getContext('2d');
+    const output = document.getElementById('clip-path-output');
+    const gridStepInput = document.getElementById('grid-step');
+    const gridWidthInput = document.getElementById('grid-width');
+    const gridHeightInput = document.getElementById('grid-height');
+
+    let gridStepPercent = parseFloat(gridStepInput.value) || 5;
+    let gridWidth = parseInt(gridWidthInput.value, 10);
+    let gridHeight = parseInt(gridHeightInput.value, 10);
+    let points = [];
+    let draggingIdx = null;
+    let selectedIdx = null;
+    let offset = {x: 0, y: 0};
+    let dragLockX = null;
+    let dragLockY = null;
+    let undoStack = [];
+    let redoStack = [];
+    const UNDO_LIMIT = 50;
+    let skipNextFocusPush = false;
+    let currentLoadedId = null;
+    let currentLoadedPath = null;
+
+    function pushUndo() {
+      redoStack = [];
+      undoStack.push(JSON.parse(JSON.stringify(points)));
+      if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    }
+
+    function undo() {
+      if (undoStack.length === 0) return;
+      redoStack.push(JSON.parse(JSON.stringify(points)));
+      points = undoStack.pop();
+      selectedIdx = null;
+      redraw();
+    }
+
+    function redo() {
+      if (redoStack.length === 0) return;
+      undoStack.push(JSON.parse(JSON.stringify(points)));
+      points = redoStack.pop();
+      selectedIdx = null;
+      redraw();
+    }
+
+    function percentToPxX(percent) {
+      return (percent / 100) * gridWidth;
+    }
+    function percentToPxY(percent) {
+      return (percent / 100) * gridHeight;
+    }
+    function pxToPercentX(px) {
+      return (px / gridWidth) * 100;
+    }
+    function pxToPercentY(py) {
+      return (py / gridHeight) * 100;
+    }
+
+    function drawGrid() {
+      ctx.clearRect(0, 0, gridWidth, gridHeight);
+      ctx.strokeStyle = '#eee';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= 100; x += gridStepPercent) {
+        ctx.beginPath();
+        ctx.moveTo(percentToPxX(x), 0);
+        ctx.lineTo(percentToPxX(x), gridHeight);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= 100; y += gridStepPercent) {
+        ctx.beginPath();
+        ctx.moveTo(0, percentToPxY(y));
+        ctx.lineTo(gridWidth, percentToPxY(y));
+        ctx.stroke();
+      }
+    }
+
+    function drawPolygon() {
+      if (points.length === 0) return;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 150, 255, 0.2)';
+      ctx.fill();
+      ctx.strokeStyle = '#0096ff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function drawPoints() {
+      for (let i = 0; i < points.length; i++) {
+        ctx.beginPath();
+        ctx.arc(points[i].x, points[i].y, 7, 0, 2 * Math.PI);
+        ctx.fillStyle = (i === selectedIdx) ? '#ff5252' : '#0096ff';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
+    function redraw() {
+      // Sync grid size from inputs only when valid (100-2000); don't overwrite input so user can delete to empty
+      let w = parseInt(gridWidthInput.value, 10);
+      let h = parseInt(gridHeightInput.value, 10);
+      const wValid = !isNaN(w) && w >= 100 && w <= 2000;
+      const hValid = !isNaN(h) && h >= 100 && h <= 2000;
+      if (!wValid) w = gridWidth;
+      if (!hValid) h = gridHeight;
+
+      if (w !== gridWidth || h !== gridHeight) {
+        // Convert points to percentages (old size), then to pixels (new size) so clip-path stays the same
+        const percents = points.map(pt => ({
+          x: pxToPercentX(pt.x),
+          y: pxToPercentY(pt.y)
+        }));
+        gridWidth = w;
+        gridHeight = h;
+        points = percents.map(p => ({
+          x: percentToPxX(p.x),
+          y: percentToPxY(p.y)
+        }));
+      } else {
+        gridWidth = w;
+        gridHeight = h;
+      }
+
+      canvas.width = gridWidth;
+      canvas.height = gridHeight;
+      canvas.style.width = gridWidth + "px";
+      canvas.style.height = gridHeight + "px";
+      drawGrid();
+      drawPolygon();
+      drawPoints();
+      updateOutput();
+    }
+
+    function autoExpandOutput() {
+      output.style.height = 'auto';
+      output.style.height = Math.max(40, output.scrollHeight) + 'px';
+    }
+
+    function formatPercent(num) {
+      const rounded = Math.round(num * 100) / 100;
+      const s = String(rounded);
+      return s.replace(/\.0+$/, '') + '%';
+    }
+
+    function getCurrentPathDisplayString() {
+      const coords = points.map(pt => {
+        const x = formatPercent(pxToPercentX(pt.x));
+        const y = formatPercent(pxToPercentY(pt.y));
+        return `${x} ${y}`;
+      });
+      const displayLines = coords.map((c, i) => (i < coords.length - 1 ? c + ',' : c));
+      return displayLines.join('\n');
+    }
+
+    function updateOutput() {
+      // Output as percentages for CSS clip-path, one point per line, no trailing zeros
+      const displayText = getCurrentPathDisplayString();
+      const coords = points.map(pt => {
+        const x = formatPercent(pxToPercentX(pt.x));
+        const y = formatPercent(pxToPercentY(pt.y));
+        return `${x} ${y}`;
+      });
+      const displayLines = coords.map((c, i) => (i < coords.length - 1 ? c + ',' : c));
+      // Don't overwrite while user is editing the input (prevents cursor freeze)
+      if (document.activeElement !== output) {
+        output.value = displayText;
+        // Highlight the selected point's line in the textarea (focus needed for highlight to show)
+        if (selectedIdx !== null && selectedIdx < displayLines.length) {
+          const before = displayLines.slice(0, selectedIdx).join('\n');
+          const selStart = selectedIdx === 0 ? 0 : before.length + 1;
+          const selEnd = selStart + displayLines[selectedIdx].length;
+          skipNextFocusPush = true;
+          output.focus();
+          requestAnimationFrame(() => {
+            output.setSelectionRange(selStart, selEnd);
+          });
+        }
+      }
+      const pathStr = coords.join(', ');
+      try {
+        localStorage.setItem('polygon-clip-path', pathStr);
+      } catch (e) {}
+      autoExpandOutput();
+      updateSaveButtonVisibility();
+    }
+
+    function updateSaveButtonVisibility() {
+      const btn = document.getElementById('save-path-btn-main');
+      if (!btn) return;
+      const hasChanges = (currentLoadedId === null && points.length > 0) ||
+        (currentLoadedId !== null && getCurrentPathDisplayString() !== currentLoadedPath);
+      btn.style.display = hasChanges ? '' : 'none';
+    }
+
+    function parseOutputToPoints() {
+      const text = output.value.trim();
+      if (!text) {
+        points = [];
+        selectedIdx = null;
+        return;
+      }
+      const pairs = text.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+      const newPoints = [];
+      for (const pair of pairs) {
+        const match = pair.match(/^(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/);
+        if (match) {
+          const xPercent = parseFloat(match[1]);
+          const yPercent = parseFloat(match[2]);
+          newPoints.push({
+            x: percentToPxX(xPercent),
+            y: percentToPxY(yPercent)
+          });
+        }
+      }
+      if (newPoints.length > 0) {
+        points = newPoints;
+        selectedIdx = null;
+      }
+    }
+
+    function getMousePos(evt) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(gridWidth, evt.clientX - rect.left)),
+        y: Math.max(0, Math.min(gridHeight, evt.clientY - rect.top))
+      };
+    }
+
+    function snapToGrid(pos) {
+      const xPercent = Math.round(pxToPercentX(pos.x) / gridStepPercent) * gridStepPercent;
+      const yPercent = Math.round(pxToPercentY(pos.y) / gridStepPercent) * gridStepPercent;
+      return {
+        x: percentToPxX(xPercent),
+        y: percentToPxY(yPercent)
+      };
+    }
+
+    function findPoint(pos) {
+      for (let i = 0; i < points.length; i++) {
+        const dx = points[i].x - pos.x;
+        const dy = points[i].y - pos.y;
+        if (dx * dx + dy * dy < 12 * 12) return i;
+      }
+      return null;
+    }
+
+    canvas.addEventListener('mousedown', (evt) => {
+      const pos = getMousePos(evt);
+      const idx = findPoint(pos);
+      if (idx !== null) {
+        pushUndo();
+        draggingIdx = idx;
+        selectedIdx = idx;
+        offset.x = points[idx].x - pos.x;
+        offset.y = points[idx].y - pos.y;
+        dragLockX = points[idx].x;
+        dragLockY = points[idx].y;
+      } else {
+        pushUndo();
+        const snapped = snapToGrid(pos);
+        points.push(snapped);
+        selectedIdx = points.length - 1;
+        redraw();
+      }
+    });
+
+    canvas.addEventListener('mousemove', (evt) => {
+      if (draggingIdx !== null) {
+        const pos = getMousePos(evt);
+        let snapped = snapToGrid({
+          x: pos.x + offset.x,
+          y: pos.y + offset.y
+        });
+        if (evt.altKey) snapped.y = dragLockY;
+        if (evt.shiftKey) snapped.x = dragLockX;
+        points[draggingIdx] = snapped;
+        redraw();
+      }
+    });
+
+    canvas.addEventListener('mouseup', () => {
+      draggingIdx = null;
+      dragLockX = null;
+      dragLockY = null;
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      draggingIdx = null;
+      dragLockX = null;
+      dragLockY = null;
+    });
+
+    canvas.addEventListener('click', (evt) => {
+      const pos = getMousePos(evt);
+      const idx = findPoint(pos);
+      if (idx !== null) {
+        selectedIdx = idx;
+        redraw();
+      }
+    });
+
+    document.addEventListener('keydown', (evt) => {
+      if (evt.metaKey && evt.key === 'z') {
+        evt.preventDefault();
+        undo();
+        return;
+      }
+      if (evt.metaKey && evt.key === 'y') {
+        evt.preventDefault();
+        redo();
+        return;
+      }
+      if ((evt.key === 'Delete' || evt.key === 'Backspace') && selectedIdx !== null) {
+        pushUndo();
+        points.splice(selectedIdx, 1);
+        selectedIdx = null;
+        redraw();
+      }
+    });
+
+    function saveGridSettings() {
+      try {
+        localStorage.setItem('polygon-clip-path-grid-step', String(gridStepPercent));
+        localStorage.setItem('polygon-clip-path-grid-width', String(gridWidth));
+        localStorage.setItem('polygon-clip-path-grid-height', String(gridHeight));
+      } catch (e) {}
+    }
+
+    gridStepInput.addEventListener('change', () => {
+      let val = parseFloat(gridStepInput.value);
+      if (isNaN(val) || val < 0.1) val = 0.1;
+      if (val > 50) val = 50;
+      gridStepPercent = val;
+      gridStepInput.value = val;
+      // Snap all points to new grid
+      points = points.map(pt => snapToGrid(pt));
+      saveGridSettings();
+      redraw();
+    });
+
+    function handleResizeChange() {
+      // On blur/Enter: clamp to valid range and set input value so user can delete to empty while typing
+      let w = parseInt(gridWidthInput.value, 10);
+      let h = parseInt(gridHeightInput.value, 10);
+      if (isNaN(w) || w < 100) w = 100;
+      if (w > 2000) w = 2000;
+      if (isNaN(h) || h < 100) h = 100;
+      if (h > 2000) h = 2000;
+      gridWidthInput.value = w;
+      gridHeightInput.value = h;
+      redraw();
+      saveGridSettings();
+    }
+
+    gridWidthInput.addEventListener('change', handleResizeChange);
+    gridHeightInput.addEventListener('change', handleResizeChange);
+    gridWidthInput.addEventListener('input', () => redraw());
+    gridHeightInput.addEventListener('input', () => redraw());
+
+    output.addEventListener('focus', () => {
+      if (!skipNextFocusPush) pushUndo();
+      skipNextFocusPush = false;
+    });
+
+    output.addEventListener('input', () => {
+      parseOutputToPoints();
+      redraw();
+      autoExpandOutput();
+    });
+
+    output.addEventListener('blur', () => {
+      parseOutputToPoints();
+      redraw();
+    });
+
+    function newClipPath() {
+      pushUndo();
+      currentLoadedId = null;
+      currentLoadedPath = null;
+      points = [];
+      selectedIdx = null;
+      redraw();
+    }
+
+    function flipClipPathX() {
+      pushUndo();
+      points = points.map((pt) => ({ x: gridWidth - pt.x, y: pt.y }));
+      redraw();
+    }
+
+    function flipClipPathY() {
+      pushUndo();
+      points = points.map((pt) => ({ x: pt.x, y: gridHeight - pt.y }));
+      redraw();
+    }
+
+    function copyClipPath() {
+      const singleLine = output.value.replace(/\n/g, ' ');
+      navigator.clipboard.writeText(singleLine).catch(() => {
+        const ta = document.createElement('textarea');
+        ta.value = singleLine;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      });
+    }
+
+    const SAVED_PATHS_KEY = 'polygon-clip-path-saved';
+
+    function getSavedPaths() {
+      try {
+        const raw = localStorage.getItem(SAVED_PATHS_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function setSavedPaths(list) {
+      try {
+        localStorage.setItem(SAVED_PATHS_KEY, JSON.stringify(list));
+      } catch (e) {}
+    }
+
+    function closeAllSavedPathMenus() {
+      document.querySelectorAll('.saved-path-more-menu').forEach((m) => { m.style.display = 'none'; });
+    }
+
+    function renderSavedPaths() {
+      const list = document.getElementById('saved-paths-list');
+      const paths = getSavedPaths();
+      list.innerHTML = '';
+      paths.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'saved-path-item';
+        li.style.cursor = 'pointer';
+        li.onclick = () => {
+          pushUndo();
+          currentLoadedId = item.id;
+          output.value = item.path;
+          parseOutputToPoints();
+          redraw();
+          currentLoadedPath = getCurrentPathDisplayString();
+        };
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'saved-path-name';
+        nameSpan.textContent = item.name || 'Untitled';
+        nameSpan.style.pointerEvents = 'none';
+        const moreWrap = document.createElement('div');
+        moreWrap.className = 'saved-path-more-wrap';
+        moreWrap.onclick = (e) => e.stopPropagation();
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'saved-path-more-btn';
+        moreBtn.textContent = '⋮';
+        moreBtn.title = 'More';
+        const menu = document.createElement('div');
+        menu.className = 'saved-path-more-menu';
+        menu.style.display = 'none';
+        const renameOpt = document.createElement('button');
+        renameOpt.type = 'button';
+        renameOpt.textContent = 'Rename';
+        renameOpt.onclick = () => {
+          closeAllSavedPathMenus();
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'saved-path-name';
+          input.value = item.name || 'Untitled';
+          input.style.width = (nameSpan.offsetWidth || 120) + 'px';
+          input.onclick = (e) => e.stopPropagation();
+          input.onblur = () => {
+            const newName = input.value.trim() || 'Untitled';
+            const updated = paths.map((p) =>
+              p.id === item.id ? { ...p, name: newName } : p
+            );
+            setSavedPaths(updated);
+            renderSavedPaths();
+          };
+          input.onkeydown = (e) => {
+            if (e.key === 'Enter') input.blur();
+            e.stopPropagation();
+          };
+          nameSpan.replaceWith(input);
+          input.focus();
+          input.select();
+        };
+        const deleteOpt = document.createElement('button');
+        deleteOpt.type = 'button';
+        deleteOpt.className = 'saved-path-delete-opt';
+        deleteOpt.textContent = 'Delete';
+        deleteOpt.onclick = () => {
+          closeAllSavedPathMenus();
+          if (item.id === currentLoadedId) {
+            currentLoadedId = null;
+            currentLoadedPath = null;
+          }
+          setSavedPaths(paths.filter((p) => p.id !== item.id));
+          renderSavedPaths();
+          updateSaveButtonVisibility();
+        };
+        menu.appendChild(renameOpt);
+        menu.appendChild(deleteOpt);
+        moreBtn.onclick = (e) => {
+          e.stopPropagation();
+          const isOpen = menu.style.display !== 'none';
+          closeAllSavedPathMenus();
+          if (!isOpen) menu.style.display = '';
+        };
+        moreWrap.appendChild(moreBtn);
+        moreWrap.appendChild(menu);
+        li.appendChild(nameSpan);
+        li.appendChild(moreWrap);
+        list.appendChild(li);
+      });
+    }
+
+    function saveCurrentPath() {
+      const path = output.value.trim();
+      if (!path) return;
+      const paths = getSavedPaths();
+      if (currentLoadedId !== null) {
+        const idx = paths.findIndex((p) => p.id === currentLoadedId);
+        if (idx !== -1) {
+          paths[idx] = { ...paths[idx], path };
+          setSavedPaths(paths);
+          currentLoadedPath = getCurrentPathDisplayString();
+          renderSavedPaths();
+          updateSaveButtonVisibility();
+          return;
+        }
+      }
+      const name = 'Path ' + (paths.length + 1);
+      const id = 'id-' + Date.now();
+      paths.push({ id, name, path });
+      setSavedPaths(paths);
+      currentLoadedId = id;
+      currentLoadedPath = getCurrentPathDisplayString();
+      renderSavedPaths();
+      updateSaveButtonVisibility();
+    }
+
+    function saveCurrentPathAs() {
+      const path = output.value.trim();
+      if (!path) return;
+      const paths = getSavedPaths();
+      const name = 'Path ' + (paths.length + 1);
+      const id = 'id-' + Date.now();
+      paths.push({ id, name, path });
+      setSavedPaths(paths);
+      currentLoadedId = id;
+      currentLoadedPath = getCurrentPathDisplayString();
+      renderSavedPaths();
+      updateSaveButtonVisibility();
+    }
+
+    document.addEventListener('click', closeAllSavedPathMenus);
+    renderSavedPaths();
+
+    // Load persisted grid settings from localStorage
+    try {
+      const savedStep = localStorage.getItem('polygon-clip-path-grid-step');
+      const savedWidth = localStorage.getItem('polygon-clip-path-grid-width');
+      const savedHeight = localStorage.getItem('polygon-clip-path-grid-height');
+      if (savedStep) {
+        let val = parseFloat(savedStep);
+        if (!isNaN(val) && val >= 0.1 && val <= 50) {
+          gridStepPercent = val;
+          gridStepInput.value = val;
+        }
+      }
+      if (savedWidth) {
+        let w = parseInt(savedWidth, 10);
+        if (!isNaN(w) && w >= 100 && w <= 2000) {
+          gridWidth = w;
+          gridWidthInput.value = w;
+        }
+      }
+      if (savedHeight) {
+        let h = parseInt(savedHeight, 10);
+        if (!isNaN(h) && h >= 100 && h <= 2000) {
+          gridHeight = h;
+          gridHeightInput.value = h;
+        }
+      }
+    } catch (e) {}
+
+    // Load persisted path from localStorage
+    try {
+      const saved = localStorage.getItem('polygon-clip-path');
+      if (saved && saved.trim()) {
+        output.value = saved.trim();
+        parseOutputToPoints();
+      }
+    } catch (e) {}
+
+    // Initial draw
+    redraw();
+  </script>
+</body>
+</html>
